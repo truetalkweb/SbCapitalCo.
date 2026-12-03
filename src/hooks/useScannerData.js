@@ -80,6 +80,7 @@ function buildScannerMeta(data) {
     marketSession: data.marketSession || null,
     coverageLabel: data.coverageLabel || null,
     coverage: data.coverage || null,
+    discovery: data.discovery || null,
     refreshing: Boolean(data.refreshing),
     retryAfterMs: Math.max(0, Number(data.retryAfterMs) || 0),
     pending: Boolean(data.pending),

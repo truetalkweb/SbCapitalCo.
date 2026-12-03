@@ -10,7 +10,9 @@ export function scannerCoverage(meta = {}) {
       : meta.coverage === 'bounded-universe'
       ? 'Results cover a configured subset of symbols.'
       : meta.coverageLabel || 'Available provider symbols only; full-market coverage is unverified.',
-    warning: meta.coverage === 'market-discovery'
+    warning: meta.discovery?.realtimeSource
+      ? 'Real-time SIP discovery source. Scanner snapshots refresh about once per minute; check source and quote timestamps.'
+      : meta.coverage === 'market-discovery'
       ? 'Discovery data can be delayed. Quotes and rankings cover the selected candidates.'
       : limited ? 'Provider plan limit active. Available symbols are a subset, not full-market rankings.'
       : getCleanProviderMessage(meta.userMessage || meta.lastWarning || meta.warnings?.[0], ''),

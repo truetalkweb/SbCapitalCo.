@@ -9,22 +9,26 @@ export function useWatchlistDetails(apiUrl, rows) {
     if (!apiUrl || !symbols) return undefined;
     const controller = new AbortController();
     const url = new URLSearchParams({ symbols });
+    let timer;
     async function refresh() {
+      let retrySoon = false;
       try {
         const response = await fetch(apiUrl + "/api/watchlist/details?" + url, { signal: controller.signal });
         if (!response.ok) return;
         const data = await response.json();
         if (controller.signal.aborted || !Array.isArray(data.rows)) return;
         setDetails(new Map(data.rows.map(row => [row.symbol, row])));
+        retrySoon = data.rows.some(row => row.floatPending);
       } catch {
         // The quote table stays usable when fundamentals are unavailable.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, retrySoon ? 5000 : 5 * 60 * 1000);
       }
     }
 
     refresh();
-    const timer = setInterval(refresh, 5 * 60 * 1000);
     return () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       controller.abort();
     };
   }, [apiUrl, symbols]);
@@ -50,6 +54,10 @@ export function applyWatchlistDetails(row, details) {
     floatShares,
     floatLabel: details.isFund ? "N/A" : details.floatShares ? formatCompactNumber(details.floatShares, 2) : row.floatLabel,
     floatAsOf: details.floatAsOf,
+    floatSource: details.floatSource,
+    floatSourceUrl: details.floatSourceUrl,
+    floatRetrievedAt: details.floatRetrievedAt,
+    floatStale: details.floatStale,
     peRatio: details.peRatio ?? row.peRatio,
     beta: details.beta ?? row.beta,
   };

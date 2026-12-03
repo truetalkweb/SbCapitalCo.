@@ -74,6 +74,22 @@ test("watchlist shows matched fundamentals from the symbol details feed", async 
   }
 });
 
+test("pending float fills automatically and identifies the free source", async ({ page }) => {
+  let ready = false;
+  await page.route("**/api/watchlist/details?*", route => route.fulfill({
+    json: { rows: [{ symbol: "AAPL", floatPending: !ready, ...(ready ? {
+      floatShares: 12_340_000_000, floatSource: "Finviz",
+      floatRetrievedAt: "2026-12-02T12:00:00Z",
+    } : {}) }] },
+  }));
+  await page.goto(fixtureUrl("watchlist", "&fundamentals=1"));
+  await expect(page.getByRole("heading", { name: "Watchlist", exact: true })).toBeVisible();
+  ready = true;
+  const row = page.getByRole("row", { name: "Select AAPL", exact: true });
+  await expect(row.getByText("12.34B", { exact: true })).toBeVisible();
+  await expect(row.getByText("12.34B", { exact: true })).toHaveAttribute("title", /Finviz.*Retrieved/);
+});
+
 const workspaces = {
   dashboard: "Account Equity",
   scanner: "Heuristic Ranking",

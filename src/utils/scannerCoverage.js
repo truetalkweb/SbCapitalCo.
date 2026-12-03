@@ -11,7 +11,7 @@ export function scannerCoverage(meta = {}) {
       ? 'Results cover a configured subset of symbols.'
       : meta.coverageLabel || 'Available provider symbols only; full-market coverage is unverified.',
     warning: meta.discovery?.realtimeSource
-      ? 'Real-time SIP discovery source. Scanner snapshots refresh about once per minute; check source and quote timestamps.'
+      ? 'Real-time SIP discovery source. Verified scanner snapshots update approximately every 1–2 minutes; check source and quote timestamps.'
       : meta.coverage === 'market-discovery'
       ? 'Discovery data can be delayed. Quotes and rankings cover the selected candidates.'
       : limited ? 'Provider plan limit active. Available symbols are a subset, not full-market rankings.'

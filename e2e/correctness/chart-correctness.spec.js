@@ -392,3 +392,29 @@ test("open charts refresh provider candles and keep the last verified bar throug
   await expect(chart).toHaveAttribute("data-visible-end", String(start + 70 * 60));
   await expect(chart.getByLabel("Historical candle evidence")).toContainText("Latest bar");
 });
+
+test("an initially unavailable chart recovers automatically after a short retry", async ({ page }) => {
+  await page.clock.install();
+  let recovered = false;
+  const evidence = await setup(page, data => recovered ? data : "error");
+  await page.getByRole("checkbox", { name: "Replay", exact: true }).uncheck();
+  await expect(page.locator('header [role="status"]')).toHaveText("UNAVAILABLE");
+  recovered = true;
+  await page.clock.fastForward(5001);
+  await expect(mainCanvas(page)).toHaveAttribute("data-visible-candle-count", "70");
+  await expect(page.getByRole("button", { name: "Retry chart data", exact: true })).toHaveCount(0);
+  expect(evidence.errors).toEqual([]);
+});
+
+test("large historical datasets keep their bars while opening at a readable recent view", async ({ page }, testInfo) => {
+  const evidence = await setup(page, data => ({
+    ...data, candles: Array.from({ length: 2000 }, (_, index) => ({
+      time: start + index * 60, open: 100 + index / 100, high: 100.2 + index / 100,
+      low: 99.8 + index / 100, close: 100.1 + index / 100, volume: 1000,
+    })),
+  }));
+  await page.getByRole("checkbox", { name: "Replay", exact: true }).uncheck();
+  await expect(mainCanvas(page)).toHaveAttribute("data-visible-candle-count", "2000");
+  await page.screenshot({ path: testInfo.outputPath("recent-candles.png"), fullPage: true });
+  expect(evidence.errors).toEqual([]);
+});

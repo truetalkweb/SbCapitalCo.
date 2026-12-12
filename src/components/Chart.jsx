@@ -291,7 +291,15 @@ function Chart({
     updateTrendToolsRef.current(visible);
 
     if (chartRef.current && options.fitContent !== false) {
-      chartRef.current.timeScale().fitContent();
+      if (view.replayMode) {
+        chartRef.current.timeScale().fitContent();
+      } else {
+        const bars = Math.min(180, Math.max(40, Math.floor(containerRef.current.clientWidth / 8)));
+        chartRef.current.timeScale().setVisibleLogicalRange({
+          from: Math.max(0, visible.length - bars),
+          to: visible.length + 5,
+        });
+      }
     }
 
     setHistoryEvidence({ symbol: dataset.symbol, interval: dataset.interval, label: marketEvidenceLabel(dataset) });
@@ -539,6 +547,7 @@ function Chart({
     }
     let refreshTimer;
     let lastDataset;
+    let initialFailures = 0;
 
     function scheduleRefresh(delay) {
       if (disposed || !cleanBrokerApiUrl || isFixedHistory) return;
@@ -565,13 +574,14 @@ function Chart({
         if (lastDataset && dataset.asOf < lastDataset.asOf) throw new Error("Provider returned older candles");
         const isInitial = !lastDataset;
         lastDataset = dataset;
+        initialFailures = 0;
         if (dataset.quality === "stale") delay = 120000;
         setHistoryError("");
         applyHistoryDataset(dataset, isInitial || statusRef.current !== "LIVE QUOTE"
           ? dataset.quality.toUpperCase() : null, { fitContent: isInitial });
       } catch (error) {
         if (disposed || (lastDataset && replayViewRef.current.replayMode)) return;
-        delay = 120000;
+        delay = lastDataset ? 120000 : Math.min(30000, 5000 * 2 ** initialFailures++);
         if (lastDataset) {
           setHistoryEvidence({
             symbol: chartSymbol, interval: timeframe,
@@ -606,7 +616,14 @@ function Chart({
           width: containerRef.current.clientWidth,
           height: containerRef.current.clientHeight,
         });
-        if (priorWidth === 0 && containerRef.current.clientWidth > 0) chartRef.current.timeScale().fitContent();
+        if (priorWidth === 0 && containerRef.current.clientWidth > 0) {
+          if (replayViewRef.current.replayMode) {
+            chartRef.current.timeScale().fitContent();
+          } else {
+            chartRef.current.timeScale().applyOptions({ barSpacing: 8, rightOffset: 5 });
+            chartRef.current.timeScale().scrollToRealTime();
+          }
+        }
         priorWidth = containerRef.current.clientWidth;
       });
     });

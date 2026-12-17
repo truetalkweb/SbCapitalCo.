@@ -306,7 +306,7 @@ function Chart({
     }
 
     setHistoryEvidence({ symbol: dataset.symbol, interval: dataset.interval, label: dataset.tradeAt
-      ? (dataset.latestFinnhub ? "Finnhub · partial · last sale " : "IEX only · forming · last sale ") + new Date(dataset.tradeAt).toISOString().slice(11, 19) + " UTC"
+      ? (dataset.latestSampled ? "Questrade · sampled · last sale " : dataset.latestFinnhub ? "Finnhub · partial · last sale " : "IEX only · forming · last sale ") + new Date(dataset.tradeAt).toISOString().slice(11, 19) + " UTC"
       : marketEvidenceLabel(dataset) });
     if (nextStatus) setStatus(nextStatus);
     return true;
@@ -539,7 +539,7 @@ function Chart({
         <div>H: <b style="color:#00c896">${candle.high.toFixed(2)}</b></div>
         <div>L: <b style="color:#ef5350">${candle.low.toFixed(2)}</b></div>
         <div>C: <b>${candle.close.toFixed(2)}</b></div>
-        ${record?.finnhub ? "<div>Finnhub · partial</div>" : ""}
+        ${record?.sampled ? "<div>Questrade · sampled sales</div>" : record?.finnhub ? "<div>Finnhub · partial</div>" : ""}
         <div>Vol: <b>${formatVolume(volume)}</b></div>
       `;
     });
@@ -573,7 +573,7 @@ function Chart({
         if (!cleanBrokerApiUrl) throw new Error("Chart provider is not configured");
         if (!isFixedHistory && !replayViewRef.current.replayMode) query.set("recent", "iex");
         let backendData;
-        if (privateChart && timeframe === "1m" && query.has("recent") && cleanBrokerApiUrl === DEFAULT_BROKER_API_URL.replace(/\/+$/, "")) {
+        if (privateChart && query.has("recent") && cleanBrokerApiUrl === DEFAULT_BROKER_API_URL.replace(/\/+$/, "")) {
           try {
             const headers = await getAuthHeaders();
             if (headers.Authorization) {
@@ -604,7 +604,13 @@ function Chart({
             ...dataset.candles,
           ].slice(-2000);
         }
-        if (backendData.privateStream || backendData.iexFrom) {
+        if (backendData.salesEnabled || backendData.privateStream || backendData.iexFrom) {
+          dataset.salesEnabled = Boolean(backendData.salesEnabled);
+          dataset.latestSampled = Boolean(backendData.latestSampled);
+          if (Array.isArray(backendData.sampledTimes)) {
+            const sampled = new Set(backendData.sampledTimes);
+            for (const row of dataset.candles) if (sampled.has(row.time)) row.sampled = true;
+          }
           dataset.privateStream = Boolean(backendData.privateStream);
           dataset.latestFinnhub = Boolean(backendData.latestFinnhub);
           if (Array.isArray(backendData.finnhubTimes)) {
@@ -628,7 +634,7 @@ function Chart({
           ? dataset.quality.toUpperCase() : null, { fitContent: isInitial });
       } catch (error) {
         if (disposed || (lastDataset && replayViewRef.current.replayMode)) return;
-        delay = lastDataset ? (lastDataset.iexFrom || lastDataset.privateStream ? 5000 : 120000) : Math.min(30000, 5000 * 2 ** initialFailures++);
+        delay = lastDataset ? (lastDataset.salesEnabled || lastDataset.iexFrom || lastDataset.privateStream ? 5000 : 120000) : Math.min(30000, 5000 * 2 ** initialFailures++);
         if (lastDataset) {
           setHistoryEvidence({
             symbol: chartSymbol, interval: timeframe,

@@ -458,3 +458,10 @@ test("owner chart uses protected gap bars and shows their partial origin", async
   await expect.poll(()=>received).toBe(true);
   await expect(chart.getByLabel("Historical candle evidence")).toContainText("Finnhub · partial");
 });
+
+test("sampled sales retain their actual time on a quiet chart without IEX", async ({page}) => {
+  await setup(page, data => ({ ...data, salesEnabled:true, latestSampled:true, updatedAt:"v2",
+    sampledTimes:[data.candles.at(-1).time], tradeAt:"2026-09-02T14:39:03Z" }));
+  await page.getByRole("checkbox",{name:"Replay",exact:true}).uncheck();
+  await expect(mainCanvas(page).getByLabel("Historical candle evidence")).toContainText("Questrade · sampled · last sale 14:39:03 UTC");
+});

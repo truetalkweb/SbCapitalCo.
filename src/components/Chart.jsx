@@ -1,3 +1,5 @@
+import { PrivateChartContext } from "../services/privateChartContext";
+import { getAuthHeaders } from "../services/authenticatedRequest";
 import { marketEvidenceLabel } from "../utils/marketEvidence.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -93,6 +95,7 @@ function Chart({
 }) {
   const timeFormatters = useMemo(() => createChartTimeFormatters(timeZone, !/^(?:1?[dDwW]|1?M)$/.test(timeframe)), [timeZone, timeframe]);
   const timeFormattersRef = useRef(timeFormatters);
+  const privateChart = React.useContext(PrivateChartContext);
   const chartSymbol = String(symbol || "").trim().toUpperCase() || "SPY";
   const chartTheme = isDark
     ? {
@@ -303,7 +306,7 @@ function Chart({
     }
 
     setHistoryEvidence({ symbol: dataset.symbol, interval: dataset.interval, label: dataset.tradeAt
-      ? "IEX only · forming · last sale " + new Date(dataset.tradeAt).toISOString().slice(11, 19) + " UTC"
+      ? (dataset.latestFinnhub ? "Finnhub · partial · last sale " : "IEX only · forming · last sale ") + new Date(dataset.tradeAt).toISOString().slice(11, 19) + " UTC"
       : marketEvidenceLabel(dataset) });
     if (nextStatus) setStatus(nextStatus);
     return true;
@@ -523,7 +526,8 @@ function Chart({
       }
 
       // The chart library returns OHLC only; look up volume after validating the visible timestamp.
-      const volume = candlesRef.current.find(item => item.time === candle.time)?.volume ?? null;
+      const record = candlesRef.current.find(item => item.time === candle.time);
+      const volume = record?.volume ?? null;
 
       tooltipRef.current.style.display = "block";
       tooltipRef.current.style.left = `${Math.min(param.point.x + 14, containerRef.current.clientWidth - 170)}px`;
@@ -535,6 +539,7 @@ function Chart({
         <div>H: <b style="color:#00c896">${candle.high.toFixed(2)}</b></div>
         <div>L: <b style="color:#ef5350">${candle.low.toFixed(2)}</b></div>
         <div>C: <b>${candle.close.toFixed(2)}</b></div>
+        ${record?.finnhub ? "<div>Finnhub · partial</div>" : ""}
         <div>Vol: <b>${formatVolume(volume)}</b></div>
       `;
     });
@@ -567,7 +572,21 @@ function Chart({
       try {
         if (!cleanBrokerApiUrl) throw new Error("Chart provider is not configured");
         if (!isFixedHistory && !replayViewRef.current.replayMode) query.set("recent", "iex");
-        const backendData = await fetchJsonWithTimeout(
+        let backendData;
+        if (privateChart && timeframe === "1m" && query.has("recent") && cleanBrokerApiUrl === DEFAULT_BROKER_API_URL.replace(/\/+$/, "")) {
+          try {
+            const headers = await getAuthHeaders();
+            if (headers.Authorization) {
+              backendData = await fetchJsonWithTimeout(
+                cleanBrokerApiUrl + "/api/private/candles/" + encodeURIComponent(chartSymbol) + "?" + query,
+                { timeoutMs: 8000, signal: historyRequest.signal, headers }
+              );
+            }
+          } catch {
+            if (disposed) return;
+          }
+        }
+        backendData ??= await fetchJsonWithTimeout(
           `${cleanBrokerApiUrl}/api/questrade/candles/${encodeURIComponent(chartSymbol)}?${query}`,
           { timeoutMs: 15000, signal: historyRequest.signal }
         );
@@ -585,7 +604,13 @@ function Chart({
             ...dataset.candles,
           ].slice(-2000);
         }
-        if (backendData.iexFrom) {
+        if (backendData.privateStream || backendData.iexFrom) {
+          dataset.privateStream = Boolean(backendData.privateStream);
+          dataset.latestFinnhub = Boolean(backendData.latestFinnhub);
+          if (Array.isArray(backendData.finnhubTimes)) {
+            const partialTimes = new Set(backendData.finnhubTimes);
+            for (const row of dataset.candles) if (partialTimes.has(row.time)) row.finnhub = true;
+          }
           delay = 5000;
           query.set("version", backendData.updatedAt);
           const tradeMs = Date.parse(backendData.tradeAt);
@@ -603,7 +628,7 @@ function Chart({
           ? dataset.quality.toUpperCase() : null, { fitContent: isInitial });
       } catch (error) {
         if (disposed || (lastDataset && replayViewRef.current.replayMode)) return;
-        delay = lastDataset ? (lastDataset.iexFrom ? 5000 : 120000) : Math.min(30000, 5000 * 2 ** initialFailures++);
+        delay = lastDataset ? (lastDataset.iexFrom || lastDataset.privateStream ? 5000 : 120000) : Math.min(30000, 5000 * 2 ** initialFailures++);
         if (lastDataset) {
           setHistoryEvidence({
             symbol: chartSymbol, interval: timeframe,
@@ -679,7 +704,7 @@ function Chart({
         }
       });
     };
-  }, [applyHistoryDataset, brokerApiUrl, chartSymbol, chartTheme.background, chartTheme.border, chartTheme.grid, chartTheme.text, chartTheme.tooltipTitle, setStatus, timeframe, historyRevision, historyStart, historyEnd]);
+  }, [applyHistoryDataset, privateChart, brokerApiUrl, chartSymbol, chartTheme.background, chartTheme.border, chartTheme.grid, chartTheme.text, chartTheme.tooltipTitle, setStatus, timeframe, historyRevision, historyStart, historyEnd]);
 
   useEffect(() => {
     updateIndicators();

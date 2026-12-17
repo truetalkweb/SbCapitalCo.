@@ -438,3 +438,23 @@ test("IEX updates the open bar then rolls forward without dropping history", asy
   await expect(chart).toHaveAttribute("data-visible-candle-count", "71");
   await expect(chart.getByLabel("Historical candle evidence")).toContainText("14:40:02 UTC");
 });
+
+test("owner chart uses protected gap bars and shows their partial origin", async ({page}) => {
+  await page.clock.install();
+  await page.route("**/src/services/authenticatedRequest.js*", route => route.fulfill({
+    contentType:"application/javascript",
+    body:'export const authenticatedFetch=fetch, getAuthenticatedAxiosConfig=()=>({}); export async function getAuthHeaders() { return {Authorization:"Bearer test-session"}; }',
+  }));
+  let received = false;
+  page.on("request", req => {
+    if (req.url().includes("/private/candles/AAPL")) received = req.headers().authorization === "Bearer test-session";
+  });
+  await setup(page, data => ({ ...data, privateStream:true, latestFinnhub:true, updatedAt:"v1",
+    finnhubTimes:[data.candles.at(-1).time], tradeAt:"2026-09-02T14:39:03Z" }), "?ownerChart");
+  await page.getByRole("checkbox",{name:"Replay",exact:true}).uncheck();
+  const chart = mainCanvas(page);
+  await expect(chart).toHaveAttribute("data-visible-candle-count","70");
+  await page.clock.fastForward(5001);
+  await expect.poll(()=>received).toBe(true);
+  await expect(chart.getByLabel("Historical candle evidence")).toContainText("Finnhub · partial");
+});

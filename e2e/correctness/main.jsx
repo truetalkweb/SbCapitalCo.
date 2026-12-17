@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { PrivateChartContext } from "/src/services/privateChartContext.js";
 import ChartPanel from "/src/components/ChartPanel.jsx";
 import ReplayPanel from "/src/components/ReplayPanel.jsx";
 import DashboardMarketIntelligence from "/src/components/premium/DashboardMarketIntelligence.jsx";
@@ -108,4 +109,8 @@ function Fixture() {
   </main>;
 }
 
-createRoot(document.getElementById("root")).render(<Fixture />);
+createRoot(document.getElementById("root")).render(
+  <PrivateChartContext.Provider value={new URLSearchParams(location.search).has("ownerChart")}>
+    <Fixture />
+  </PrivateChartContext.Provider>
+);

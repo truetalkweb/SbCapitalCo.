@@ -1,3 +1,4 @@
+import { PrivateChartContext } from "./services/privateChartContext";
 import { usePaperTrading } from "./hooks/usePaperTrading";
 import { usePaperDrafts } from "./hooks/usePaperDrafts.js";
 import { isWorkingPaperOrder } from "./services/paperTradingEngine";
@@ -3944,6 +3945,7 @@ export default function App() {
   }
 
   return (
+    <PrivateChartContext.Provider value={effectiveEntitlements.plan === "admin" && effectiveEntitlements.userId === entitlementUserId && Boolean(entitlementUserId)}>
     <div
       className={`sb-terminal ${isDark ? "theme-dark" : "theme-light"} ${usePremiumShell ? "ws-reference-shell" : ""}`}
       style={{
@@ -5136,5 +5138,6 @@ export default function App() {
         />
       </Suspense>
     </div>
+    </PrivateChartContext.Provider>
   );
 }

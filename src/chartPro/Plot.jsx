@@ -14,6 +14,13 @@ function useViewport(chart, series, container, rows, settings) {
       pending = null;
       if (disposed || !rows.length) return;
       const { width, height } = chart.paneSize(0);
+      // Reserve space for the floating toolbar even after adding a study pane.
+      const top = Math.min(0.32, Math.max(0.08, 62 / height));
+      const priceScale = series.priceScale();
+      if (height && priceScale.options().scaleMargins.top !== top) {
+        priceScale.applyOptions({ scaleMargins: { top, bottom: 0.22 } });
+        schedule();
+      }
       const start = scale.logicalToCoordinate(0),
         step = scale.logicalToCoordinate(1) - start;
       const sig = [

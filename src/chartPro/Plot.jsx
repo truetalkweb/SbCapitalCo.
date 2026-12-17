@@ -1,3 +1,4 @@
+import PrivateLayer from "./PrivateLayer";
 import { useLayoutEffect, useMemo, useState, useRef } from "react";
 import { color, countFor, nearest, uid, isPlan } from "./model";
 import { profile, session, periods } from "./studies";
@@ -15,7 +16,10 @@ function useViewport(chart, series, container, rows, settings) {
       if (disposed || !rows.length) return;
       const { width, height } = chart.paneSize(0);
       // Reserve space for the floating toolbar even after adding a study pane.
-      const top = Math.min(0.32, Math.max(0.08, 62 / height));
+      const top = Math.min(
+        0.32,
+        Math.max(0.08, (settings.studies.custom?.show ? 94 : 62) / height),
+      );
       const priceScale = series.priceScale();
       if (height && priceScale.options().scaleMargins.top !== top) {
         priceScale.applyOptions({ scaleMargins: { top, bottom: 0.22 } });
@@ -75,6 +79,7 @@ export default function Plot({
   finish,
   magnet,
   settings,
+  privateData,
   events,
   risk,
   cap,
@@ -234,6 +239,12 @@ export default function Plot({
         setMove(null);
       }}
     >
+      {privateData && (
+        <PrivateLayer
+          data={privateData}
+          {...{ rows, series, start, step, width, height }}
+        />
+      )}
       {sessions.map((day) => (
         <g key={day.key} pointerEvents="none">
           {settings.shade && tf !== "1D" && (

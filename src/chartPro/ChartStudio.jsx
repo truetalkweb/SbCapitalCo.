@@ -1,3 +1,4 @@
+import { usePrivateStudy } from "./usePrivateStudy";
 import {
   useCallback,
   useContext,
@@ -67,7 +68,7 @@ function Clock({ time, tf }) {
     </span>
   );
 }
-function useAlerts(frame, rules, items, context, toast) {
+function useAlerts(frame, rules, items, context, toast, privateData) {
   const states = useRef(new Map());
   const { tf, rows, evidence, replay, symbol } = frame;
   const notify = context.notify;
@@ -93,11 +94,14 @@ function useAlerts(frame, rules, items, context, toast) {
     for (const rule of rules) {
       if (rule.tf !== tf) continue;
       const key = rule.id;
+      if (rule.privateStudy && !privateData) continue;
       const past = states.current.get(key);
       const current = advance(
         rule,
         past,
-        signal(rule, rows, items, tf),
+        rule.privateStudy
+          ? Number(privateData.events.includes(rule.kind))
+          : signal(rule, rows, items, tf),
         stamp,
         now,
         tf,
@@ -107,6 +111,17 @@ function useAlerts(frame, rules, items, context, toast) {
         continue;
       }
       if (current === past) continue;
+      if (rule.privateStudy) {
+        const bar = rows.at(-1).time;
+        current.fire =
+          current.value === 1 &&
+          !!past &&
+          stamp - past.stamp <= 30000 &&
+          past.firedBar !== bar &&
+          (past.value === 0 || past.bar !== bar);
+        current.bar = bar;
+        current.firedBar = current.fire ? bar : past?.firedBar;
+      }
       states.current.set(key, current);
       if (!current.fire || sent.get(key) >= stamp - 30000) continue;
       sent.set(key, stamp);
@@ -122,7 +137,18 @@ function useAlerts(frame, rules, items, context, toast) {
         status: "warning",
       });
     }
-  }, [tf, rows, evidence, replay, symbol, items, rules, notify, toast]);
+  }, [
+    tf,
+    rows,
+    evidence,
+    replay,
+    symbol,
+    items,
+    rules,
+    notify,
+    toast,
+    privateData,
+  ]);
 }
 function useEvents(symbol, show) {
   const [result, setResult] = useState(null);
@@ -225,7 +251,13 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
         .t;
   const computed = useStudies(frame, settings, anchor, settings.magnet);
   const events = useEvents(symbol, owner && settings.events && !replay);
-  useAlerts(frame, rules, items, context, toast);
+  const custom = usePrivateStudy(
+    owner,
+    rows,
+    settings.studies.custom,
+    panel === "Studies" || panel === "Alerts",
+  );
+  useAlerts(frame, rules, items, context, toast, custom.data);
   const patch = (values) =>
     change((prev) => ({ ...prev, settings: { ...prev.settings, ...values } }));
   function replace(next) {
@@ -393,6 +425,7 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
       }}
     >
       <Plot
+        privateData={custom.data}
         {...{
           frame,
           items: hidden ? empty : items,
@@ -650,7 +683,10 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
             />
           )}
           {panel === "Studies" && (
-            <Studies {...{ settings, patch, computed, start, anchor, tf }} />
+            <Studies
+              custom={custom}
+              {...{ settings, patch, computed, start, anchor, tf }}
+            />
           )}
           {panel === "Appearance" && (
             <Appearance
@@ -668,6 +704,7 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
           )}
           {panel === "Alerts" && !replay && (
             <Alerts
+              custom={custom}
               rules={rules}
               save={(next) => save({ rules: next })}
               drawings={items}
@@ -677,6 +714,17 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
         </section>
       )}
       <div className="cp-status">
+        {custom.enabled && (
+          <span>
+            {custom.failed
+              ? "Private study unavailable"
+              : !custom.data
+                ? "Updating study…"
+                : custom.data.volumeAvailable
+                  ? "Private study"
+                  : "Study · volume unavailable"}
+          </span>
+        )}
         {settings.mode === "Heikin-Ashi" && (
           <span>Heikin-Ashi · display only</span>
         )}

@@ -205,13 +205,15 @@ export function advance(rule, prev, value, stamp, now, tf) {
   )
     return null;
   if (prev && prev.stamp >= stamp) return prev;
-  const binary = [
-    "Zone entry",
-    "RSI above",
-    "RSI below",
-    "Volume spike",
-    "Opening range break",
-  ].includes(rule.kind);
+  const binary =
+    rule.privateStudy ||
+    [
+      "Zone entry",
+      "RSI above",
+      "RSI below",
+      "Volume spike",
+      "Opening range break",
+    ].includes(rule.kind);
   const fire =
     !!prev &&
     stamp - prev.stamp <= 30000 &&

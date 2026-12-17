@@ -86,7 +86,15 @@ function Pen({ value, patch }) {
     </div>
   );
 }
-export function Studies({ settings, patch, computed, start, anchor, tf }) {
+export function Studies({
+  custom,
+  settings,
+  patch,
+  computed,
+  start,
+  anchor,
+  tf,
+}) {
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState("");
   const [name, setName] = useState("");
@@ -137,6 +145,12 @@ export function Studies({ settings, patch, computed, start, anchor, tf }) {
           </div>
         ))}
       </details>
+      <PrivateSettings
+        custom={custom}
+        search={search}
+        value={all.custom}
+        update={(custom) => patch({ studies: { ...all, custom } })}
+      />
       {studies
         .filter(([id, title]) =>
           (id + " " + title).toLowerCase().includes(search.toLowerCase()),
@@ -553,7 +567,7 @@ export function Inspector({
     </>
   );
 }
-export function Alerts({ rules, save, drawings, tf }) {
+export function Alerts({ custom, rules, save, drawings, tf }) {
   const [kind, setKind] = useState(conditions[0]);
   const [level, setLevel] = useState(70);
   return (
@@ -577,7 +591,7 @@ export function Alerts({ rules, save, drawings, tf }) {
           );
         }}
       >
-        {conditions.map((c) => (
+        {[...conditions, ...(custom.schema?.alerts || [])].map((c) => (
           <option key={c}>{c}</option>
         ))}
       </select>
@@ -594,13 +608,31 @@ export function Alerts({ rules, save, drawings, tf }) {
       <button
         className="cp-main"
         disabled={
+          (!conditions.includes(kind) && !custom.enabled) ||
           !level ||
           (kind === "Opening range break" && !["1m", "5m", "15m"].includes(tf))
         }
-        onClick={() => save([...rules, { id: uid(), kind, level, tf }])}
+        onClick={() =>
+          save([
+            ...rules,
+            {
+              id: uid(),
+              kind,
+              level,
+              tf,
+              privateStudy: !conditions.includes(kind),
+            },
+          ])
+        }
       >
         Create alert · {tf}
       </button>
+      {custom.schema?.alerts && (
+        <small>
+          Private alerts require the custom indicator to be enabled. They use
+          the current settings and may change on a forming bar.
+        </small>
+      )}
       <h4>Chart rules</h4>
       {rules.map((r) => (
         <div key={r.id} className="cp-line">
@@ -626,5 +658,75 @@ export function Alerts({ rules, save, drawings, tf }) {
         fixed periods.
       </small>
     </>
+  );
+}
+
+function PrivateSettings({ custom, search, value, update }) {
+  const schema = custom.schema;
+  if (!schema) return null;
+  if (schema.failed)
+    return (
+      <small>Private indicators unavailable. Reopen Studies to retry.</small>
+    );
+  if (
+    !("Custom Indicators " + schema.name + " " + JSON.stringify(schema.groups))
+      .toLowerCase()
+      .includes(search.toLowerCase())
+  )
+    return null;
+  const current = { ...schema.defaults, ...value };
+  return (
+    <section className="cp-study">
+      <h4>Custom Indicators</h4>
+      <Toggle
+        label={schema.name}
+        checked={value?.show}
+        change={(show) => update({ ...value, show })}
+      />
+      <details>
+        <summary>Private settings</summary>
+        <small>
+          Pivots appear on earlier candles after confirmation. Live signals can
+          change until the bar closes. Volume breaks need reported volume.
+        </small>
+        {schema.groups.map(([name, fields]) => (
+          <details key={name} className="cp-inset">
+            <summary>{name}</summary>
+            {Object.entries(fields).map(([key, label]) => {
+              const change = (v) => update({ ...value, [key]: v });
+              const v = current[key];
+              if (schema.limits[key])
+                return (
+                  <Numeric
+                    key={key}
+                    label={label}
+                    value={v}
+                    min={schema.limits[key][0]}
+                    max={schema.limits[key][1]}
+                    onChange={change}
+                  />
+                );
+              if (typeof schema.defaults[key] === "boolean")
+                return (
+                  <Toggle key={key} label={label} checked={v} change={change} />
+                );
+              return (
+                <label key={key} className="cp-line">
+                  {label}
+                  <input
+                    type="color"
+                    value={v}
+                    onChange={(e) => change(e.target.value)}
+                  />
+                </label>
+              );
+            })}
+          </details>
+        ))}
+        <button onClick={() => update({ show: !!value?.show })}>
+          Reset indicator settings
+        </button>
+      </details>
+    </section>
   );
 }

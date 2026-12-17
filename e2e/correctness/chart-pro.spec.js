@@ -231,73 +231,164 @@ test("linked crosshairs follow a second ticker and zoom keeps anchors attached",
   expect(errors).toEqual([]);
 });
 
-test("fresh trade crosses a saved level and is reported once", async ({
-  page,
-}) => {
-  let calls = 0;
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "qa-pro",
-      JSON.stringify({
-        books: {
-          AAPL: {
-            items: [
-              { type: "Horizontal", id: "level", points: [{ t: 1, p: 105 }] },
-            ],
-            rules: [
+for (const custom of [false, true])
+  test(
+    (custom ? "private event · " : "") +
+      "fresh trade crosses a saved level and is reported once",
+    async ({ page }) => {
+      let calls = 0;
+      await page.addInitScript(
+        (custom) =>
+          localStorage.setItem(
+            "qa-pro",
+            JSON.stringify({
+              settings: { studies: { custom: { show: custom } } },
+              books: {
+                AAPL: {
+                  items: [
+                    {
+                      type: "Horizontal",
+                      id: "level",
+                      points: [{ t: 1, p: 105 }],
+                    },
+                  ],
+                  rules: [
+                    {
+                      kind: custom ? "Owner event" : "Line cross",
+                      privateStudy: custom,
+                      drawing: "level",
+                      tf: "1m",
+                      id: "alert-one",
+                    },
+                  ],
+                },
+              },
+            }),
+          ),
+        custom,
+      );
+      await page.route("http://127.0.0.1:4999/**", (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname.endsWith("/private/study"))
+          return route.fulfill({
+            json:
+              route.request().method() === "GET"
+                ? { name: "Owner overlay", groups: [], alerts: ["Owner event"] }
+                : {
+                    boxes: [],
+                    lines: [],
+                    labels: [],
+                    events: calls > 1 ? ["Owner event"] : [],
+                  },
+          });
+        if (!url.pathname.includes("candles"))
+          return route.fulfill({ json: { quotes: [] } });
+        const now = Date.now(),
+          time = Math.floor(now / 60000) * 60;
+        calls++;
+        return route.fulfill({
+          json: {
+            symbol: "AAPL",
+            timeframe: "1m",
+            source: "Recorded trades",
+            salesEnabled: true,
+            updatedAt: String(now),
+            tradeAt: new Date(now).toISOString(),
+            candles: [
               {
-                kind: "Line cross",
-                drawing: "level",
-                tf: "1m",
-                id: "alert-one",
+                time: time - 60,
+                open: 104,
+                low: 102,
+                high: 107,
+                close: 104,
+                volume: 2,
+              },
+              {
+                time,
+                open: 104,
+                low: 103,
+                high: 107,
+                close: calls === 1 ? 104 : 106,
+                volume: 3,
               },
             ],
           },
+        });
+      });
+      await page.goto(
+        "/e2e/correctness/?studio" + (custom ? "&ownerChart" : ""),
+      );
+      await page.getByLabel("Replay", { exact: true }).uncheck();
+      await expect(page.locator(".cp-notice")).toContainText(
+        custom ? "Owner event" : "Line cross",
+        {
+          timeout: 15000,
         },
-      }),
-    ),
+      );
+      await expect(page.locator(".cp-notice")).toHaveCount(0, {
+        timeout: 8000,
+      });
+      expect(calls).toBeGreaterThan(1);
+    },
   );
-  await page.route("http://127.0.0.1:4999/**", (route) => {
-    const url = new URL(route.request().url());
-    if (!url.pathname.includes("candles"))
-      return route.fulfill({ json: { quotes: [] } });
-    const now = Date.now(),
-      time = Math.floor(now / 60000) * 60;
-    calls++;
+
+test("private studies require owner access, restore settings and send only the replay prefix", async ({
+  page,
+}) => {
+  const { root, errors } = await start(page);
+  await btn(root, "Chart Pro Studies").click();
+  await expect(root.getByText("Custom Indicators")).toHaveCount(0);
+  const requests = [];
+  const schema = {
+    name: "Owner overlay",
+    groups: [["General", { length: "Length" }]],
+    defaults: { length: 5 },
+    limits: { length: [1, 20] },
+    alerts: ["Owner event"],
+  };
+  await page.route("**/api/private/study", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: schema });
+    const { bars, settings } = route.request().postDataJSON();
+    requests.push({ count: bars.length, settings });
     return route.fulfill({
       json: {
-        symbol: "AAPL",
-        timeframe: "1m",
-        source: "Recorded trades",
-        salesEnabled: true,
-        updatedAt: String(now),
-        tradeAt: new Date(now).toISOString(),
-        candles: [
+        labels: [],
+        lines: [],
+        events: [],
+        volumeAvailable: true,
+        boxes: [
           {
-            time: time - 60,
-            open: 104,
-            low: 102,
-            high: 107,
-            close: 104,
-            volume: 2,
-          },
-          {
-            time,
-            open: 104,
-            low: 103,
-            high: 107,
-            close: calls === 1 ? 104 : 106,
-            volume: 3,
+            start: bars.length - 15,
+            top: 108,
+            bot: 107.8,
+            color: "#00e5ff",
+            opacity: 0.4,
+            text: "Overlay",
           },
         ],
       },
     });
   });
-  await page.goto("/e2e/correctness/?studio");
+  await page.goto("/e2e/correctness/?studio&ownerChart");
   await page.getByLabel("Replay", { exact: true }).uncheck();
-  await expect(page.locator(".cp-notice")).toContainText("Line cross", {
-    timeout: 15000,
-  });
-  await expect(page.locator(".cp-notice")).toHaveCount(0, { timeout: 8000 });
-  expect(calls).toBeGreaterThan(1);
+  await btn(root, "Chart Pro Studies").click();
+  await root.getByLabel(schema.name).check();
+  await expect(root.locator("[data-private-layer]")).toBeAttached();
+  await root.getByText("Private settings").click();
+  await root.getByText("General", { exact: true }).click();
+  await root.getByLabel("Length", { exact: true }).fill("8");
+  await expect.poll(() => requests.at(-1)?.settings.length).toBe(8);
+  expect(requests.at(-1).count).toBe(2000);
+  await btn(root, "Chart Pro Alerts").click();
+  await root.getByLabel("Chart alert condition").selectOption("Owner event");
+  await btn(root, "Create alert · 1m").click();
+  await expect(root.getByText("Owner event · 1m")).toBeVisible();
+  await page.reload();
+  await expect.poll(() => requests.at(-1)?.count).toBe(1);
+  expect(requests.at(-1).settings.length).toBe(8);
+  await page.getByRole("button", { name: "Step", exact: true }).click();
+  await expect.poll(() => requests.at(-1)?.count).toBe(2);
+  await expect(root.locator(".cp-notice")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

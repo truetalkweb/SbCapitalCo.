@@ -1,3 +1,5 @@
+import { session as chartSession } from "../chartPro/studies";
+import ChartStudio from "../chartPro/ChartStudio";
 import { PrivateChartContext } from "../services/privateChartContext";
 import { getAuthHeaders } from "../services/authenticatedRequest";
 import { marketEvidenceLabel } from "../utils/marketEvidence.js";
@@ -75,7 +77,9 @@ function calculateAutoLevels(candles) {
   return levels;
 }
 
+const EMPTY_TRADES = [];
 function Chart({
+  onInterval,
   symbol,
   timeframe,
   timeZone = 'America/New_York',
@@ -84,7 +88,7 @@ function Chart({
   replayMode = false,
   replayIndex = null,
   onReplayData,
-  replayTrades = [],
+  replayTrades = EMPTY_TRADES,
   historyStart,
   historyEnd,
   replayPriceLevels,
@@ -146,8 +150,17 @@ function Chart({
   const [hadChartHistoryBeforeLoad, setHadChartHistoryBeforeLoad] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [historyEvidence, setHistoryEvidence] = useState(null);
-  const [historyRevision, setHistoryRevision] = useState(0);
   const replayViewRef = useRef({ replayMode, replayIndex });
+  const [studioFrame, setStudioFrame] = useState(null);
+  const publishFrame = useCallback((rows, evidence) => {
+    if (chartRef.current && candleSeriesRef.current) {
+      const frame = {chart:chartRef.current, series:candleSeriesRef.current, container:containerRef.current,
+        background:chartTheme.background, symbol:chartSymbol, tf:timeframe, rows, replay:replayViewRef.current.replayMode, evidence};
+      setStudioFrame(frame);
+    }
+  },[chartSymbol,timeframe,chartTheme.background]);
+  const [historyRevision, setHistoryRevision] = useState(0);
+
   const liveQuoteLineRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -187,7 +200,9 @@ function Chart({
       const series = indicatorSeriesRef.current[indicator.id];
       if (!series) return;
 
-      series.setData(indicators[indicator.id] ? indicator.calculate(source) : []);
+      const values=indicators[indicator.id] ? indicator.calculate(source) : [];
+      if(indicator.id==="vwap")values.forEach((v,i)=>{if(values[i+1]&&chartSession(v.time).key!==chartSession(values[i+1].time).key)v.color="transparent";});
+      series.setData(values);
     });
     if (containerRef.current) {
       const times = Object.values(indicatorSeriesRef.current).flatMap(series => series.data().map(row => row.time));
@@ -285,6 +300,7 @@ function Chart({
     const visible = view.replayMode ? visibleReplayCandles(normalizedRows, view.replayIndex) : normalizedRows;
     markersRef.current?.setMarkers([]);
     candleSeriesRef.current.setData(visible);
+    publishFrame(visible,dataset);
     containerRef.current.dataset.visibleCandleCount = String(candleSeriesRef.current.data().length);
     containerRef.current.dataset.visibleEnd = String(candleSeriesRef.current.data().at(-1)?.time ?? "");
     updateVolumeRef.current(visible);
@@ -310,7 +326,7 @@ function Chart({
       : marketEvidenceLabel(dataset) });
     if (nextStatus) setStatus(nextStatus);
     return true;
-  }, [setStatus]);
+  }, [setStatus,publishFrame]);
 
   useLayoutEffect(() => {
     updateVolumeRef.current = updateVolume;
@@ -427,7 +443,6 @@ function Chart({
         },
       },
       localization: {
-        priceFormatter: (price) => `$${Number(price).toFixed(2)}`,
         timeFormatter: time => timeFormattersRef.current.timeFormatter(time),
       },
       rightPriceScale: {
@@ -464,6 +479,7 @@ function Chart({
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
+      priceFormat: {type:"custom", minMove:0.01, formatter:price=>"$"+Number(price).toFixed(2)},
       upColor: "#00c896",
       downColor: "#ef5350",
       borderUpColor: "#00c896",
@@ -519,14 +535,14 @@ function Chart({
         return;
       }
 
-      const candle = candleSeriesRef.current?.data().find((item) => item.time === param.time);
+      const candle = candlesRef.current.find(item => item.time === param.time && item.time <= Number(containerRef.current.dataset.visibleEnd));
       if (!candle) {
         tooltipRef.current.style.display = "none";
         return;
       }
 
       // The chart library returns OHLC only; look up volume after validating the visible timestamp.
-      const record = candlesRef.current.find(item => item.time === candle.time);
+      const record = candle;
       const volume = record?.volume ?? null;
 
       tooltipRef.current.style.display = "block";
@@ -636,6 +652,7 @@ function Chart({
         if (disposed || (lastDataset && replayViewRef.current.replayMode)) return;
         delay = lastDataset ? (lastDataset.salesEnabled || lastDataset.iexFrom || lastDataset.privateStream ? 5000 : 120000) : Math.min(30000, 5000 * 2 ** initialFailures++);
         if (lastDataset) {
+          setStudioFrame(frame=>frame?{...frame,evidence:null}:null);
           setHistoryEvidence({
             symbol: chartSymbol, interval: timeframe,
             label: marketEvidenceLabel({ ...lastDataset, quality: "stale" }),
@@ -763,6 +780,8 @@ function Chart({
     // Markers must be removed before their referenced bars leave the series.
     markersRef.current?.setMarkers([]);
     candleSeriesRef.current.setData(source);
+    const activeChart = chartRef.current;
+    setStudioFrame(prev=>prev&&prev.chart===activeChart&&(prev.rows!==source||prev.replay!==replayMode)?{...prev,rows:source,replay:replayMode,evidence:null}:prev);
     containerRef.current.dataset.visibleCandleCount = String(candleSeriesRef.current.data().length);
     containerRef.current.dataset.visibleEnd = String(candleSeriesRef.current.data().at(-1)?.time ?? "");
     updateVolumeRef.current(source);
@@ -829,6 +848,11 @@ function Chart({
         </div>
       </div>
 
+      {studioFrame && studioFrame.background===chartTheme.background && !isHistoryLoading && !historyError && studioFrame.tf === timeframe &&
+        studioFrame.symbol === chartSymbol && studioFrame.replay === replayMode && !historyStart && !historyEnd && (
+        <ChartStudio key={chartSymbol + timeframe + String(replayMode)} frame={studioFrame} theme={chartTheme}
+          onInterval={onInterval} privateChart={privateChart} indicators={indicators} />
+      )}
       {isHistoryLoading && (
         <div
           style={{

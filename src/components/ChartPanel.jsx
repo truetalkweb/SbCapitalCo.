@@ -170,7 +170,7 @@ export default function ChartPanel({
             flexWrap: "wrap",
           }}
         >
-          <div style={{ minWidth: 0, flex: dense ? "1 1 100%" : "1 1 260px" }}>
+          <div style={{ minWidth: 0, flex: isPhoneChart ? "0 0 auto" : dense ? "1 1 100%" : "1 1 260px" }}>
             <div style={{ display: "grid", gridTemplateColumns: "88px 86px 74px", alignItems: "baseline", gap: "8px", minWidth: 0 }}>
               <span style={{ fontSize: "10px", color: theme.muted, fontWeight: 900, textTransform: "uppercase" }}>{title}</span>
               <span style={{ color: livePrice ? theme.text : theme.muted, fontSize: "11px", fontWeight: 900, fontVariantNumeric: "tabular-nums", textAlign: "right" }}>
@@ -253,6 +253,7 @@ export default function ChartPanel({
                   onClick={() => setTf(item)}
                   style={{
                     ...timeframeButtonStyle(tf === item),
+                    padding: 0, fontSize: dense ? 11 : 12, lineHeight: 1,
                     height: dense ? "22px" : "24px",
                     width: dense ? "30px" : "38px",
                     border: `1px solid ${!workstation && tf === item ? "rgba(45,140,255,0.7)" : "transparent"}`,
@@ -465,6 +466,7 @@ export default function ChartPanel({
           <Chart
             symbol={cleanChartSymbol}
             timeframe={tf}
+            onInterval={setTf}
             timeZone={timeZone}
             livePrice={livePrice ?? null}
             livePulse={

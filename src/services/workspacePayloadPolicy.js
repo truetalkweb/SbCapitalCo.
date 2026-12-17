@@ -26,6 +26,7 @@ export const PERSISTED_WORKSPACE_FIELDS = Object.freeze([
   "timeZone",
   "premiumPreferences",
   "chartIndicators",
+  "chartPro",
   "scannerTab",
   "scannerPresets",
   "activeScannerPreset",

@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { StudioContext } from "/src/chartPro/model.js";
 import { PrivateChartContext } from "/src/services/privateChartContext.js";
 import ChartPanel from "/src/components/ChartPanel.jsx";
 import ReplayPanel from "/src/components/ReplayPanel.jsx";
@@ -109,8 +110,18 @@ function Fixture() {
   </main>;
 }
 
+function StudioFixture() {
+  const [workspace,change] = useState(()=>JSON.parse(localStorage.getItem("qa-pro")||"{}"));
+  const [outcome,setOutcome] = useState("");
+  useEffect(()=>localStorage.setItem("qa-pro",JSON.stringify(workspace)),[workspace]);
+  return <StudioContext.Provider value={{workspace,change,risk:100,cap:25000,userId:"test",ready:true,
+    review:(symbol,p)=>setOutcome("draft "+symbol+" "+p.side), savePlan:symbol=>setOutcome("journal "+symbol)}}>
+    <Fixture/><output data-testid="plan-outcome">{outcome}</output>
+  </StudioContext.Provider>;
+}
+
 createRoot(document.getElementById("root")).render(
   <PrivateChartContext.Provider value={new URLSearchParams(location.search).has("ownerChart")}>
-    <Fixture />
+    {new URLSearchParams(location.search).has("studio")?<StudioFixture/>:<Fixture/>}
   </PrivateChartContext.Provider>
 );

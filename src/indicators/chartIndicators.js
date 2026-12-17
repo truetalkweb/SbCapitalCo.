@@ -1,4 +1,4 @@
-import { getNyDateParts, formatDateKey } from '../utils/marketSession.js';
+import { volumeWeighted } from "../chartPro/studies.js";
 
 export const CHART_INDICATORS = [
   {
@@ -81,40 +81,6 @@ export function calculateEMA(data, period) {
 }
 
 export function calculateVWAP(data) {
-  if (!Array.isArray(data) || !data.length) return [];
-  if (data.some(candle => [candle.high, candle.low, candle.close, candle.volume]
-    .some(value => value === null || value === undefined || !Number.isFinite(Number(value))) || Number(candle.volume) < 0)) return [];
-
-  let cumulativePriceVolume = 0;
-  let cumulativeVolume = 0;
-  let sessionKey;
-
-  return data
-    .filter((candle) =>
-      Number.isFinite(Number(candle.high)) &&
-      Number.isFinite(Number(candle.low)) &&
-      Number.isFinite(Number(candle.close))
-    )
-    .map((candle) => {
-      const time = Number(candle.time);
-      const date = new Date(time * 1000);
-      if (!Number.isFinite(time) || !Number.isFinite(date.getTime())) return null;
-      const parts = getNyDateParts(date);
-      const key = formatDateKey(parts.year, parts.month, parts.day);
-      if (key !== sessionKey) { sessionKey = key; cumulativePriceVolume = 0; cumulativeVolume = 0; }
-      const high = Number(candle.high);
-      const low = Number(candle.low);
-      const close = Number(candle.close);
-      const volume = Number(candle.volume);
-      const typicalPrice = (high + low + close) / 3;
-
-      cumulativePriceVolume += typicalPrice * volume;
-      cumulativeVolume += volume;
-
-      if (!cumulativeVolume) return null;
-      return {
-        time: candle.time,
-        value: Number((cumulativePriceVolume / cumulativeVolume).toFixed(4)),
-      };
-    }).filter(Boolean);
+  if (!Array.isArray(data)) return [];
+  return volumeWeighted(data).flatMap((v,i)=>v?[{time:data[i].time,value:+v.mean.toFixed(4)}]:[]);
 }

@@ -1,0 +1,296 @@
+.cp-root {
+  --cp-accent: #21cda0;
+  --cp-surface: color-mix(in srgb, var(--pro-bg) 94%, var(--pro-text));
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  container-type: inline-size;
+  font:
+    500 12px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  color: var(--pro-text);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.cp-root * {
+  box-sizing: border-box;
+}
+.cp-root .cp-plot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+.cp-shape:hover {
+  filter: brightness(1.2);
+}
+.cp-root .cp-tools,
+.cp-root .cp-pop {
+  pointer-events: auto;
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: color-mix(in srgb, var(--pro-bg) 96%, transparent);
+  border: 1px solid var(--pro-line);
+  border-radius: 7px;
+  padding: 3px;
+  box-shadow: 0 3px 12px #0001;
+}
+.cp-top {
+  right: 80px;
+  top: 9px;
+}
+.cp-rail {
+  left: 9px;
+  top: 59px;
+  max-height: calc(100% - 127px);
+  overflow-y: auto;
+  flex-direction: column;
+  scrollbar-width: thin;
+}
+.cp-root button,
+.cp-root select,
+.cp-root input {
+  font: inherit;
+  color: var(--pro-text);
+  background: var(--cp-surface);
+  border: 1px solid var(--pro-line);
+  min-width: 0;
+  border-radius: 5px;
+  min-height: 28px;
+  padding: 5px 8px;
+  line-height: 1.3;
+}
+.cp-root button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cp-root button svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  stroke-width: 1.7;
+}
+.cp-root .cp-icon,
+.cp-root .cp-fav,
+.cp-root .cp-name {
+  border: 0;
+  background: transparent;
+  padding: 5px 7px;
+  flex-shrink: 0;
+  color: var(--pro-muted);
+}
+.cp-root button:hover:not(:disabled),
+.cp-root button.active,
+.cp-root .cp-main {
+  color: var(--cp-accent);
+  background: color-mix(in srgb, var(--cp-accent) 12%, var(--pro-bg));
+}
+.cp-root :focus-visible {
+  outline: 2px solid #3699ee;
+  outline-offset: 1px;
+}
+.cp-root button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cp-root .cp-clock {
+  padding: 0 6px;
+  font:
+    600 11px ui-monospace,
+    monospace;
+  color: var(--pro-muted);
+}
+.cp-root .cp-pop {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  z-index: 5;
+  right: 78px;
+  top: 51px;
+  width: min(307px, calc(100% - 90px));
+  max-height: calc(100% - 60px);
+  padding: 12px;
+  gap: 8px;
+  overflow: auto;
+  background: var(--pro-bg);
+  box-shadow: 0 9px 35px #0004;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.cp-root .cp-pop > * {
+  flex-shrink: 0;
+}
+.cp-root .cp-pop header,
+.cp-root .cp-line,
+.cp-root .cp-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  justify-content: space-between;
+}
+.cp-root .cp-row {
+  justify-content: flex-start;
+}
+.cp-root .cp-pop header {
+  border-bottom: 1px solid var(--pro-line);
+  padding-bottom: 6px;
+  position: sticky;
+  top: -12px;
+  background: var(--pro-bg);
+  z-index: 1;
+}
+.cp-root .cp-pop header strong {
+  font-size: 14px;
+  margin-right: auto;
+}
+.cp-root .cp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.cp-root .cp-grid button,
+.cp-root .cp-menu button {
+  justify-content: flex-start;
+  text-align: left;
+}
+.cp-root .cp-menu {
+  right: auto;
+  max-height: calc(100% - 8px);
+  width: 182px;
+  padding: 5px;
+  gap: 3px;
+}
+.cp-root h4,
+.cp-root summary {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--pro-muted);
+  margin: 5px 0 6px;
+}
+.cp-root summary {
+  cursor: pointer;
+}
+.cp-root small {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--pro-muted);
+}
+.cp-root fieldset,
+.cp-root .cp-inset {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.cp-root .cp-inset {
+  background: var(--cp-surface);
+  border-radius: 6px;
+  padding: 9px;
+}
+.cp-root input[type="number"] {
+  width: 110px;
+}
+.cp-root input[type="color"] {
+  width: 40px;
+  padding: 1px;
+}
+.cp-root input[type="checkbox"] {
+  min-height: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: #12b789;
+  margin: 0;
+}
+.cp-root .cp-study .cp-name {
+  margin-right: auto;
+  color: var(--pro-text);
+  padding: 3px;
+  flex-shrink: 1;
+}
+.cp-root .cp-name i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.cp-root .cp-status {
+  position: absolute;
+  top: 48px;
+  left: 46px;
+  right: 80px;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  max-height: 38px;
+  overflow: hidden;
+  font:
+    500 10px/1.5 ui-monospace,
+    monospace;
+  color: var(--pro-muted);
+}
+.cp-root .cp-status span {
+  background: var(--pro-bg);
+  padding: 0 4px;
+  border-radius: 2px;
+}
+.cp-root .cp-notice {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  background: var(--pro-bg);
+  border: 1px solid var(--cp-accent);
+  color: var(--pro-text);
+  border-radius: 6px;
+  z-index: 8;
+}
+@container (max-width:670px) {
+  .cp-top span,
+  .cp-root .cp-fav {
+    display: none;
+  }
+  .cp-top {
+    right: 60px;
+  }
+  .cp-root .cp-pop {
+    right: 8px;
+    width: min(300px, calc(100% - 16px));
+  }
+  .cp-root .cp-icon {
+    padding: 4px 6px;
+  }
+}
+@container (max-width:410px) {
+  .cp-top {
+    right: 57px;
+    top: 4px;
+  }
+  .cp-root .cp-icon {
+    padding: 5px 4px;
+  }
+  .cp-root .cp-status {
+    left: 41px;
+    top: 48px;
+    max-height: 16px;
+  }
+  .cp-rail {
+    left: 3px;
+  }
+  .cp-root .cp-menu {
+    width: 165px;
+  }
+}

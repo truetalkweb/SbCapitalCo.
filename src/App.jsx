@@ -1,3 +1,4 @@
+import { StudioContext } from "./chartPro/model";
 import { PrivateChartContext } from "./services/privateChartContext";
 import { usePaperTrading } from "./hooks/usePaperTrading";
 import { usePaperDrafts } from "./hooks/usePaperDrafts.js";
@@ -218,6 +219,7 @@ export default function App() {
   const [orderAuditSyncStatus, setOrderAuditSyncStatus] = useState("Local audit ready");
 
   const [showIndicators, setShowIndicators] = useState(false);
+  const [chartPro, setChartPro] = useState({});
   const [chartIndicators, setChartIndicators] = useState(() =>
     normalizeIndicatorState({
       ...loadSetting("sb_chart_indicators", {}),
@@ -780,6 +782,7 @@ export default function App() {
       timeZone,
       premiumPreferences,
       chartIndicators,
+      chartPro,
       scannerTab,
       scannerPresets,
       activeScannerPreset,
@@ -825,6 +828,7 @@ export default function App() {
       timeZone,
       premiumPreferences,
       chartIndicators,
+      chartPro,
       scannerTab,
       scannerPresets,
       activeScannerPreset,
@@ -849,6 +853,7 @@ export default function App() {
   const applyWorkspace = useCallback((data) => {
     if (!data) return;
 
+    setChartPro(data.chartPro && typeof data.chartPro === 'object' ? data.chartPro : {});
     applySymbolWorkspace(data);
     applyWorkspaceLayout(data);
 
@@ -1434,6 +1439,7 @@ export default function App() {
       },
       scannerFilters: {},
     });
+    setChartPro({});
     setChartIndicators(getDefaultIndicatorState());
     setScannerTab("Gainers");
     setScannerPresets([{ id: "default", name: "All results", minRvol: 0 }]);
@@ -3945,6 +3951,24 @@ export default function App() {
   }
 
   return (
+    <StudioContext.Provider key={user?.id || 'guest'} value={{
+      workspace:chartPro, change:setChartPro, risk:+riskPerTrade, cap:+maxOrderValue, userId:user?.id,
+      ready:workspaceReady, notify:pushActivity,
+      savePlan(symbol, setup) {
+        const side=setup.side==="BUY"?"Long":"Short";
+        const detail=side+" · "+setup.quantity+" shares @ "+setup.entry+" · Stop "+setup.stop+" · Target "+setup.target+" · "+setup.ratio.toFixed(2)+"R";
+        setJournalEntries(prev=>[normalizeJournalRecord({...defaultJournalDraft, recordType:"note",status:"note",
+          id:crypto.randomUUID(),symbol,bias:side,setup:"Chart plan",plan:detail,review:detail,source:"Charts Pro",
+          plannedRiskAmount:setup.risk,createdAt:new Date().toISOString()}),...prev]);
+      },
+      review(symbol, setup) {
+        selectMainSymbol(symbol);
+        setPaperDraft({id:crypto.randomUUID(),symbol,side:setup.side,type:"LIMIT",tif:"DAY",quantity:setup.quantity,
+          limitPrice:setup.entry,price:setup.entry,stopLoss:setup.stop,takeProfit:setup.target,stopPrice:"",
+          notes:"Chart plan · "+setup.ratio.toFixed(2)+"R",setup:"Chart plan"});
+        setActiveWorkspace("dashboard");
+      }
+    }}>
     <PrivateChartContext.Provider value={effectiveEntitlements.plan === "admin" && effectiveEntitlements.userId === entitlementUserId && Boolean(entitlementUserId)}>
     <div
       className={`sb-terminal ${isDark ? "theme-dark" : "theme-light"} ${usePremiumShell ? "ws-reference-shell" : ""}`}
@@ -5139,5 +5163,6 @@ export default function App() {
       </Suspense>
     </div>
     </PrivateChartContext.Provider>
+    </StudioContext.Provider>
   );
 }

@@ -302,7 +302,9 @@ function Chart({
       }
     }
 
-    setHistoryEvidence({ symbol: dataset.symbol, interval: dataset.interval, label: marketEvidenceLabel(dataset) });
+    setHistoryEvidence({ symbol: dataset.symbol, interval: dataset.interval, label: dataset.tradeAt
+      ? "IEX only · forming · last sale " + new Date(dataset.tradeAt).toISOString().slice(11, 19) + " UTC"
+      : marketEvidenceLabel(dataset) });
     if (nextStatus) setStatus(nextStatus);
     return true;
   }, [setStatus]);
@@ -564,6 +566,7 @@ function Chart({
       let delay = 30000;
       try {
         if (!cleanBrokerApiUrl) throw new Error("Chart provider is not configured");
+        if (!isFixedHistory && !replayViewRef.current.replayMode) query.set("recent", "iex");
         const backendData = await fetchJsonWithTimeout(
           `${cleanBrokerApiUrl}/api/questrade/candles/${encodeURIComponent(chartSymbol)}?${query}`,
           { timeoutMs: 15000, signal: historyRequest.signal }
@@ -572,6 +575,25 @@ function Chart({
         const dataset = normalizeCandleDataset(backendData, { symbol: chartSymbol, interval: timeframe });
         if (!dataset.candles.length) throw new Error(dataset.reason);
         if (lastDataset && dataset.asOf < lastDataset.asOf) throw new Error("Provider returned older candles");
+        if (backendData.partial) {
+          if (!lastDataset || query.get("version") !== backendData.updatedAt) {
+            query.delete("version");
+            throw new Error("Chart history changed");
+          }
+          dataset.candles = [
+            ...lastDataset.candles.filter(row => row.time < dataset.candles[0].time),
+            ...dataset.candles,
+          ].slice(-2000);
+        }
+        if (backendData.iexFrom) {
+          delay = 5000;
+          query.set("version", backendData.updatedAt);
+          const tradeMs = Date.parse(backendData.tradeAt);
+          dataset.tradeAt = Number.isFinite(tradeMs) ? tradeMs : null;
+          dataset.iexFrom = backendData.iexFrom;
+        } else {
+          query.delete("version");
+        }
         const isInitial = !lastDataset;
         lastDataset = dataset;
         initialFailures = 0;
@@ -581,7 +603,7 @@ function Chart({
           ? dataset.quality.toUpperCase() : null, { fitContent: isInitial });
       } catch (error) {
         if (disposed || (lastDataset && replayViewRef.current.replayMode)) return;
-        delay = lastDataset ? 120000 : Math.min(30000, 5000 * 2 ** initialFailures++);
+        delay = lastDataset ? (lastDataset.iexFrom ? 5000 : 120000) : Math.min(30000, 5000 * 2 ** initialFailures++);
         if (lastDataset) {
           setHistoryEvidence({
             symbol: chartSymbol, interval: timeframe,

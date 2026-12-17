@@ -69,7 +69,7 @@ function useMarketPulseSeries(brokerApiUrl, rows) {
       const controller = new AbortController();
       activeController = controller;
       const settled = await Promise.allSettled(symbols.map(async (symbol) => {
-        const response = await fetch(`${brokerApiUrl}/api/questrade/candles/${symbol}?timeframe=5m`, {
+        const response = await fetch(`${brokerApiUrl}/api/questrade/candles/${symbol}?timeframe=5m&recent=iex`, {
           signal: controller.signal,
         });
         if (!response.ok) return null;

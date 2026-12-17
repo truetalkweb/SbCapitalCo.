@@ -418,3 +418,23 @@ test("large historical datasets keep their bars while opening at a readable rece
   await page.screenshot({ path: testInfo.outputPath("recent-candles.png"), fullPage: true });
   expect(evidence.errors).toEqual([]);
 });
+
+test("IEX updates the open bar then rolls forward without dropping history", async ({ page }) => {
+  await page.clock.install();
+  let calls = 0;
+  await setup(page, data => {
+    if (data.symbol !== "AAPL" || data.timeframe !== "1m") return data;
+    calls++;
+    const last = data.candles.at(-1);
+    return { ...data, source: "Alpaca IEX (recent) / Questrade", iexFrom: last.time,
+      updatedAt: "2026-09-02T14:39:00Z", partial: calls > 1,
+      tradeAt: calls > 1 ? "2026-09-02T14:40:02Z" : "2026-09-02T14:39:58Z",
+      candles: calls > 1 ? [last, { ...last, time: last.time + 60 }] : data.candles };
+  });
+  await page.getByRole("checkbox", { name: "Replay", exact: true }).uncheck();
+  const chart = mainCanvas(page);
+  await expect(chart).toHaveAttribute("data-visible-candle-count", "70");
+  await page.clock.fastForward(5001);
+  await expect(chart).toHaveAttribute("data-visible-candle-count", "71");
+  await expect(chart.getByLabel("Historical candle evidence")).toContainText("14:40:02 UTC");
+});

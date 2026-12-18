@@ -294,3 +294,5 @@
     width: 165px;
   }
 }
+
+.cp-root .cp-private {flex-direction:column; gap:2px; font-size:9px; font-weight:700;}

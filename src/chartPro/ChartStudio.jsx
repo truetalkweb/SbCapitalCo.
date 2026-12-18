@@ -256,6 +256,7 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
     rows,
     settings.studies.custom,
     panel === "Studies" || panel === "Alerts",
+    replay,
   );
   useAlerts(frame, rules, items, context, toast, custom.data);
   const patch = (values) =>
@@ -425,7 +426,7 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
       }}
     >
       <Plot
-        privateData={custom.data}
+        privateData={custom.display}
         {...{
           frame,
           items: hidden ? empty : items,
@@ -476,6 +477,30 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
         </Icon>
       </div>
       <div className="cp-tools cp-rail">
+        {owner && (
+          <button
+            type="button"
+            aria-label="Private indicator"
+            title={
+              custom.enabled
+                ? "Hide private indicator"
+                : "Show private indicator"
+            }
+            aria-pressed={custom.enabled}
+            className={"cp-icon cp-private" + (custom.enabled ? " active" : "")}
+            onClick={() =>
+              patch({
+                studies: {
+                  ...settings.studies,
+                  custom: { ...settings.studies.custom, show: !custom.enabled },
+                },
+              })
+            }
+          >
+            {custom.enabled ? <Eye /> : <EyeOff />}
+            <span>ICT</span>
+          </button>
+        )}
         <Icon
           label="Drawing toolbar"
           active={rail}
@@ -718,9 +743,9 @@ export default function ChartStudio({ frame, theme, onInterval, indicators }) {
           <span>
             {custom.failed
               ? "Private study unavailable"
-              : !custom.data
+              : !custom.display
                 ? "Updating study…"
-                : custom.data.volumeAvailable
+                : custom.display.volumeAvailable !== false
                   ? "Private study"
                   : "Study · volume unavailable"}
           </span>

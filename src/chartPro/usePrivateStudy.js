@@ -18,7 +18,7 @@ async function request(signal, body) {
   if (!response.ok) throw Error("Study unavailable");
   return response.json();
 }
-export function usePrivateStudy(owner, rows, settings, open) {
+export function usePrivateStudy(owner, rows, settings, open, replay) {
   const [catalog, setCatalog] = useState(null);
   const [result, setResult] = useState(null);
   const enabled = owner && !!settings?.show;
@@ -64,7 +64,45 @@ export function usePrivateStudy(owner, rows, settings, open) {
     enabled && result?.rows === rows && result?.settings === settings
       ? result
       : null;
+  // Only carry a drawing across compatible live refreshes. The chart is
+  // keyed by symbol, interval and replay mode. Never carry alert events.
+  let display = current?.data;
+  if (
+    !current &&
+    enabled &&
+    !replay &&
+    result?.data &&
+    result.settings === settings &&
+    rows.length
+  ) {
+    const previous = result.rows;
+    const shift = previous.findIndex((b) => b.time === rows[0].time);
+    const overlap = previous.length - shift;
+    if (
+      shift >= 0 &&
+      overlap > 0 &&
+      overlap <= rows.length &&
+      previous.slice(shift).every((b, i) => b.time === rows[i].time)
+    ) {
+      const old = result.data;
+      display =
+        shift === 0
+          ? old
+          : {
+              boxes: old.boxes.map((b) => ({ ...b, start: b.start - shift })),
+              lines: old.lines.map((l) => ({
+                ...l,
+                start: l.start - shift,
+                end: l.end - shift,
+              })),
+              labels: old.labels
+                .filter((a) => a.at >= shift)
+                .map((a) => ({ ...a, at: a.at - shift })),
+            };
+    }
+  }
   return {
+    display,
     schema: owner ? catalog : null,
     data: current?.data,
     failed: current?.failed,

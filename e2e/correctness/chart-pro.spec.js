@@ -392,3 +392,77 @@ test("private studies require owner access, restore settings and send only the r
   await expect(root.locator(".cp-notice")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("private side toggle keeps overlay mounted during a delayed rolling refresh", async ({
+  page,
+}) => {
+  const { root, errors } = await start(page);
+  const toggle = btn(root, "Private indicator");
+  await expect(toggle).toHaveCount(0);
+  let n = 0,
+    hold = false,
+    release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/questrade/candles/**", (route) => {
+    const t = base + 60 * n++;
+    return route.fulfill({
+      json: {
+        symbol: "AAPL",
+        timeframe: "1m",
+        source: "Recorded trades",
+        salesEnabled: true,
+        updatedAt: String(n),
+        candles: Array.from({ length: 50 }, (_, i) => ({
+          time: t + 60 * i,
+          open: 101,
+          high: 102,
+          low: 99,
+          close: 100,
+          volume: 500,
+        })),
+      },
+    });
+  });
+  await page.route("**/api/private/study", async (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { name: "Test", groups: [], alerts: [] } });
+    if (hold) {
+      hold = "waiting";
+      await pending;
+    }
+    return route.fulfill({
+      json: {
+        events: [],
+        labels: [],
+        lines: [],
+        boxes: [
+          {
+            start: 22,
+            top: 101,
+            bot: 100,
+            text: "Overlay",
+            color: "#00e5ff",
+            opacity: 0.4,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/e2e/correctness/?studio&ownerChart");
+  await page.getByLabel("Replay", { exact: true }).uncheck();
+  await toggle.click();
+  const layer = root.locator("[data-private-layer]");
+  await expect(layer).toBeAttached();
+  hold = true;
+  await expect.poll(() => hold, { timeout: 12000 }).toBe("waiting");
+  await expect(layer).toBeAttached();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  release();
+  await toggle.click();
+  await expect(layer).toHaveCount(0);
+  await toggle.click();
+  await expect(layer).toBeAttached();
+  expect(errors).toEqual([]);
+});
